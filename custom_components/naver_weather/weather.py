@@ -66,7 +66,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 class NWeatherMain(NWeatherDevice, WeatherEntity):
     """Representation of a weather condition."""
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
-    _attr_supported_features = ( WeatherEntityFeature.FORECAST_DAILY | WeatherEntityFeature.FORECAST_TWICE_DAILY )
+    _attr_supported_features = ( WeatherEntityFeature.FORECAST_DAILY | WeatherEntityFeature.FORECAST_TWICE_DAILY | WeatherEntityFeature.FORECAST_HOURLY )
     
     @property
     def name(self) -> str:
@@ -132,10 +132,17 @@ class NWeatherMain(NWeatherDevice, WeatherEntity):
 
     async def async_forecast_twice_daily(self) -> list[Forecast] | None:
         """Return the daily forecast in native units.
-        
+
         Only implement this method if `WeatherEntityFeature.FORECAST_DAILY` is set
         """
         return self._forecast(WeatherEntityFeature.FORECAST_TWICE_DAILY)
+
+    async def async_forecast_hourly(self) -> list[Forecast] | None:
+        """Return the hourly forecast in native units.
+
+        Only implement this method if `WeatherEntityFeature.FORECAST_HOURLY` is set
+        """
+        return self._forecast(WeatherEntityFeature.FORECAST_HOURLY)
 
     @property
     def should_poll(self) -> bool:
@@ -154,6 +161,20 @@ class NWeatherMain(NWeatherDevice, WeatherEntity):
 
     def _forecast(self, feature) -> list[Forecast] | None:
         forecast = []
+
+        #시간별
+        if feature == WeatherEntityFeature.FORECAST_HOURLY:
+            for data in self.api.forecast_hourly:
+                hour_data = {
+                    ATTR_FORECAST_TIME: data["datetime"],
+                    ATTR_FORECAST_CONDITION: data["condition"],
+                    ATTR_FORECAST_TEMP: data["temperature"],
+                    ATTR_FORECAST_PRECIPITATION_PROBABILITY: data["precipitation_probability"],
+                }
+
+                forecast.append(hour_data)
+
+            return forecast
 
         for data in self.api.forecast:
             #주간

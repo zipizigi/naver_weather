@@ -124,6 +124,71 @@ def re2keyWD(val):
 def eLog(val):
     _LOGGER.error(f"[{BRAND}] error : {val}")
 
+
+def parse_hourly_forecast(soup, base_time):
+    """Parse hourly forecast from the first hourly weather graph."""
+    forecast_hourly = []
+
+    graph = soup.select_one("div.graph_inner._hourly_weather")
+
+    if graph is None:
+        return forecast_hourly
+
+    items = graph.select("ul > li > dl.graph_content")
+
+    # 시간별 강수확률 (시간별 그래프와 인덱스 1:1)
+    rain_box = soup.select_one("div.scroll_box._hourly_rain")
+
+    if rain_box is not None:
+        rain_ems = rain_box.select("div.climate_box > div.icon_wrap > ul > li > em")
+    else:
+        rain_ems = []
+
+    day_offset = 0
+
+    for idx, item in enumerate(items):
+        try:
+            time = item.select_one("dt.time").text.strip()
+
+            if "내일" in time:
+                day_offset = 1
+                hour = 0
+            elif "모레" in time:
+                day_offset = 2
+                hour = 0
+            elif "시" in time:
+                hour = int(re2num(time))
+            else:
+                # 날짜 라벨 등 시간이 아닌 항목
+                continue
+
+            data = {}
+
+            data["datetime"] = base_time.replace(
+                hour=hour, minute=0, second=0, microsecond=0
+            ) + timedelta(days=day_offset)
+
+            # 온도
+            temp = re2num(item.select_one("dd.degree_point span.num").text)
+            data["temperature"] = float(temp)
+
+            # condition
+            wt = item.select_one("i.wt_icon")["class"][1].replace("ico_", "")
+            data["condition"] = CONDITIONS[wt][0]
+
+            # 강수확률
+            if idx < len(rain_ems) and "%" in rain_ems[idx].text:
+                data["precipitation_probability"] = int(re2num(rain_ems[idx].text))
+            else:
+                data["precipitation_probability"] = None
+
+            forecast_hourly.append(data)
+        except Exception as ex:
+            _LOGGER.debug(f"[{BRAND}] hourly forecast parse skip : {ex}")
+
+    return forecast_hourly
+
+
 class NWeatherAPI:
     """NWeather API."""
 
@@ -133,6 +198,7 @@ class NWeatherAPI:
         self.entry = entry
         self.count = count
         self.result = {}
+        self.forecast_hourly = []
         self.version = SW_VERSION
         self.model = MODEL
         self.brand = BRAND.lower()
@@ -563,6 +629,8 @@ class NWeatherAPI:
                 Rainfall = '0'
 
             self.forecast = forecast
+            # 시간별 예보
+            self.forecast_hourly = parse_hourly_forecast(soup, datetime.now())
 
             self.result = {
                 LOCATION[0]: LocationInfo,
